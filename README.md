@@ -40,17 +40,16 @@ py "python files/role6_error_analysis.py"
 
 The Role 6 script reads the cleaned data and writes or refreshes `predictions.csv`, `misclassified_tweets.csv`, `role6_summary.json`, and the four plots in `images/`. Open `notebooks/task_6_error_analysis.ipynb` and run its cells to execute the pipeline and display those plots inline.
 
-# Election Tweet Classification (SDS 2402 Capstone)
 
-Classifies Kenyan election-related tweets into **hate_speech**, **misinformation** or **normal** using classical text-mining methods. The required model is Multinomial Naive Bayes, compared against logistic regression and a linear SVM.
+# Role 5: Model Comparison and Evaluation
 
-## Approach
+Compares Multinomial Naive Bayes against logistic regression and a linear SVM for classifying election-related tweets as **hate_speech**, **misinformation** or **normal**.
 
-1. **Explore:** label distribution, duplicates, retweets, hashtags, VADER sentiment per candidate, weekly volume per label.
-2. **Preprocess (`clean_text`):** lowercase; remove the leading `RT`; replace URLs with `url` and mentions with `user`; keep the hashtag word; shorten elongations (`sooo` to `soo`); turn emojis into tokens; turn quotation marks into a `qt` token. Negations and Swahili/Sheng words are kept, and no stop-word list is used.
-3. **Features:** Bag-of-Words, TF-IDF (unigrams + bigrams), and TF-IDF plus weighted lexicon counts (`hate_cue`, `misinfo_cue`, `debunk_cue`, `counter_cue`) from `election_lexicon.csv`. Vectorisers are fitted on training data only.
-4. **Models:** Multinomial NB (`alpha` tuned with 5-fold stratified CV), logistic regression and linear SVM, all on TF-IDF + lexicon features.
-5. **Evaluation:** stratified 80/20 validation split (320 tweets), scored by macro-F1.
+## Setup
+
+- **Input features:** TF-IDF (unigrams + bigrams) plus weighted lexicon counts, fitted on training data only.
+- **Models:** Multinomial Naive Bayes (`alpha` tuned with 5-fold stratified CV), logistic regression and linear SVM (`C` tuned the same way).
+- **Evaluation:** stratified 80/20 validation split (320 tweets: 51 hate_speech, 80 misinformation, 189 normal), scored by macro-F1.
 
 ## Results (validation set)
 
@@ -64,9 +63,9 @@ Classifies Kenyan election-related tweets into **hate_speech**, **misinformation
 
 | Class | Naive Bayes | Logistic regression | Linear SVM |
 |---|---|---|---|
-| hate_speech (n=51) | 0.93 / 0.96 / 0.94 | 0.96 / 0.94 / 0.95 | 0.98 / 0.94 / 0.96 |
-| misinformation (n=80) | 0.83 / 0.90 / 0.86 | 0.95 / 0.90 / 0.92 | 0.97 / 0.90 / 0.94 |
-| normal (n=189) | 0.96 / 0.91 / 0.93 | 0.95 / 0.98 / 0.97 | 0.95 / 0.99 / 0.97 |
+| hate_speech | 0.93 / 0.96 / 0.94 | 0.96 / 0.94 / 0.95 | 0.98 / 0.94 / 0.96 |
+| misinformation | 0.83 / 0.90 / 0.86 | 0.95 / 0.90 / 0.92 | 0.97 / 0.90 / 0.94 |
+| normal | 0.96 / 0.91 / 0.93 | 0.95 / 0.98 / 0.97 | 0.95 / 0.99 / 0.97 |
 
 ### Confusion matrices
 
@@ -80,14 +79,17 @@ Rows are true labels and columns are predictions, in the order hate_speech, misi
 | **misinfo** | 1 | 72 | 7 |
 | **normal** | 3 | 14 | 172 |
 
-## Key findings
+| Logistic regression | hate | misinfo | normal |
+|---|---|---|---|
+| **hate** | 48 | 1 | 2 |
+| **misinfo** | 1 | 72 | 7 |
+| **normal** | 1 | 3 | 185 |
 
-- **Linear SVM scored highest** (macro-F1 0.956), followed by logistic regression (0.947) and Naive Bayes (0.912). The gap between NB and the linear models comes mostly from the misinformation class.
-- **Naive Bayes over-flags misinformation:** it labelled 14 normal tweets as misinformation (versus 3 for logistic regression and 1 for the SVM), which drops its misinformation precision to 0.83.
-- **Misinformation is the hardest class for every model.** All three miss the same 7 of 80 misinformation tweets, predicting them as normal. Recall is 0.90 for all three.
-- **Hate speech is the easiest class** (F1 0.94 to 0.96), helped by Swahili markers such as *wa* and *watu wa* among the top Naive Bayes features.
-- **Lexicon features carry a lot of weight.** The four lexicon columns appear among the top Naive Bayes features for every class. The `qt` (quotation) token is a top feature for the normal class, which suggests quoted content is often benign or a debunk.
-- The Naive Bayes validation macro-F1 (0.912) is in line with the roughly 0.90 benchmark for a tuned NB with TF-IDF bigrams, but this is a validation score, not a test score. Test labels are hidden.
+| Linear SVM | hate | misinfo | normal |
+|---|---|---|---|
+| **hate** | 48 | 1 | 2 |
+| **misinfo** | 1 | 72 | 7 |
+| **normal** | 0 | 1 | 188 |
 
 ## Top 10 Naive Bayes features per class
 
@@ -97,26 +99,27 @@ Rows are true labels and columns are predictions, in the order hate_speech, misi
 | misinformation | LEX_misinfo, LEX_debunk, in, to, your, the, vote, for, it, a |
 | normal | LEX_debunk, LEX_hate, LEX_counter, LEX_misinfo, qt, the, is, in, on, this |
 
-`LEX_*` are the lexicon-count features, not words. Ranking by raw log-probability favours frequent function words (*the*, *in*, *to*), so a log-ratio ranking would give more distinctive terms.
+`LEX_*` are lexicon-count features, not words. Ranking by raw log-probability favours frequent function words (*the*, *in*, *to*), so a log-ratio ranking would give more distinctive terms.
 
-## Repository contents
+## Key findings
+
+- **Linear SVM performed best** (macro-F1 0.956), followed by logistic regression (0.947) and Naive Bayes (0.912).
+- **Naive Bayes over-flags misinformation:** 14 normal tweets were labelled misinformation, versus 3 for logistic regression and 1 for the SVM, which lowers its misinformation precision to 0.83.
+- **Misinformation is the hardest class for every model.** All three predict the same 7 of 80 misinformation tweets as normal (recall 0.90).
+- **Hate speech is the easiest class** (F1 0.94 to 0.96). Swahili markers such as *wa* and *watu wa* are among its top Naive Bayes features.
+- **Lexicon features carry a lot of weight:** they appear among the top Naive Bayes features for every class. The `qt` (quotation) token is a top feature for normal tweets.
+- Scores are on the validation split, not the hidden test set.
+
+## Files
 
 | File | Purpose |
 |---|---|
-| `starter_pipeline.py` | Exploration, preprocessing, features, model training, error analysis and prediction |
-| `role5_evaluator.py` | Model comparison: per-class metrics, confusion matrices, results table, top NB features |
-| `election_lexicon.csv` | Weighted cue terms for hate, misinformation, debunking and counter-speech |
-| `role5_results_table.csv`, `confusion_*.csv`, `role5_top_nb_features.csv` | Saved evaluation outputs |
+| `role5_evaluator.py` | Trains the three models and writes all evaluation outputs |
+| `role5_results_table.csv` | Results table above |
+| `confusion_naive.csv`, `confusion_logistic.csv`, `confusion_linear.csv` | Confusion matrices |
+| `confusion_matrices.png` | Side-by-side confusion matrices |
+| `role5_top_nb_features.csv` | Top 10 Naive Bayes features per class |
 
-## Running it
-
-```bash
-pip install pandas numpy scikit-learn matplotlib scipy vaderSentiment tabulate
-python starter_pipeline.py     # full pipeline
-python role5_evaluator.py      # model comparison tables and plots
-```
-
-Place `tweets_train.csv`, `tweets_test.csv`, `election_lexicon.csv` and `sample_submission.csv` in the project folder (or a `data/` subfolder). All randomness uses `random_state=42`.
 ## Role 6: Error analysis and prediction
 
 ### Objective
