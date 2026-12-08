@@ -1,0 +1,18 @@
+{
+  "baseline_alpha": 0.1,
+  "baseline_validation_macro_f1": 0.7999593495934959,
+  "improvement_alpha": 1.0,
+  "improvement_validation_macro_f1": 0.7821659765767919,
+  "misclassified_count_in_validation": 20,
+  "error_category_counts": {
+    "Normal text contains misinformation-like wording": 10,
+    "Hate cues used in a non-hate or quoted context": 6,
+    "Under-represented misinformation wording": 3,
+    "Ambiguous or context-dependent wording": 1
+  },
+  "test_prediction_counts": {
+    "normal": 189,
+    "misinformation": 127,
+    "hate_speech": 84
+  }
+}
