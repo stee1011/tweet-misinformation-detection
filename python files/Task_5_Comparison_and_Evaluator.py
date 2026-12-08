@@ -1,8 +1,5 @@
 """
 Role 5 - Comparison and Evaluator (Task 5)
-Run in the same folder as starter_pipeline.py and the CSVs:   python role5_evaluator.py
-Produces: role5_results_table.csv / .md, role5_per_class.csv, role5_top_nb_features.csv,
-          confusion_<model>.csv and confusion_matrices.png
 """
 import numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg")
