@@ -38,6 +38,112 @@ py -m pip install pandas numpy scipy scikit-learn matplotlib seaborn
 py "python files/role6_error_analysis.py"
 ```
 
+# Role 3: Feature Builder (Task 3)
+
+Turns election-related tweets into numeric features and compares three feature sets for classifying tweets as **hate_speech**, **misinformation** or **normal**. The script is `role3_features.py` and the full write-up is `Report_task_3.pdf`.
+
+## Setup
+
+- **Feature sets:** Bag-of-Words (BoW), TF-IDF with unigrams and bigrams, and TF-IDF plus four lexicon scores (hate, misinformation, debunk and counter-speech cues from `lexicons/election_lexicon.csv`).
+- **Preprocessing:** Role 2's `clean_text()` is imported, not rewritten, so every role uses identical cleaning. The lexicon features are the one exception and read the raw lowercased text (see the decisions table).
+- **Comparison:** the same classifier for all three feature sets (Multinomial Naive Bayes, `alpha = 0.1`, not tuned), scored by macro-F1 with 5-fold stratified cross-validation and seed `42`, so differences come from the features and not the model.
+
+## Feature decisions
+
+| Item | Decision | Why |
+|---|---|---|
+| BoW | Unigram word counts | Simple baseline that shows how far single words go. Counts suit Multinomial Naive Bayes. |
+| TF-IDF n-grams | Unigrams and bigrams, `ngram_range=(1, 2)` | Bigrams capture phrases that flip meaning, such as "not true" or "share widely". |
+| `min_df = 2` | Drop n-grams seen in only one tweet | They are mostly typos or one-off phrases and add noise. |
+| `sublinear_tf` | Use 1 + log(count) | A word repeated many times in one tweet should not dominate. |
+| Tokeniser | Split on whitespace, `token_pattern=r"\S+"` | Role 2's output is already space-separated, so one-letter and `emo_` tokens are kept. |
+| Stopwords | Not removed | Words such as "not" and Swahili function words carry class information. |
+| Lexicon scores | Weighted count of cue terms per category (4 columns) | Each term adds its weight (1 to 3), giving the model explicit, interpretable signals. |
+| Lexicon input text | Raw lowercased text, not `clean_text()` output | Cleaning breaks two cues: `#fakenewsalert` (68 hits raw, 0 after cleaning, because the `#` is removed) and `don't belong` (17 hits raw, 0 after cleaning, because the apostrophe is joined). |
+| Term matching | Whole words or phrases only | Stops a cue such as "rats" firing inside "pirates". Repeated cues count repeatedly. |
+
+## Avoiding data leakage
+
+A vectoriser learns its vocabulary and IDF weights from the text it is fitted on, so fitting it on all tweets would let validation or test information shape the features and inflate the scores.
+
+- `fit_transform` is called on the training text only. The test text only gets `transform`.
+- In cross-validation the vectoriser sits inside a scikit-learn `Pipeline`, so each fold refits it on that fold's training part alone.
+- The lexicon transformer learns nothing from data, so it cannot leak.
+
+## Results (training set, cross-validated)
+
+### Do the lexicon features separate the classes?
+
+Mean weighted lexicon score per label:
+
+| Label | hate_cue | misinfo_cue | debunk_cue | counter_cue |
+|---|---:|---:|---:|---:|
+| hate_speech | 1.72 | 0.03 | 0.06 | 0.04 |
+| misinformation | 0.03 | 0.51 | 0.21 | 0.02 |
+| normal | 0.33 | 0.24 | 0.70 | 0.30 |
+
+### Feature-set comparison
+
+The feature sets have 798 (BoW), 2,622 (TF-IDF) and 2,626 (TF-IDF plus lexicon) columns when fitted on all training tweets. Cross-validated macro-F1:
+
+| Feature set | Role 2 cleaning with quotes deleted | Quotes replaced by a `quotemark` token |
+|---|---:|---:|
+| BoW | 0.863 | **0.895** |
+| TF-IDF (1,2) | 0.844 | 0.881 |
+| TF-IDF (1,2) + lexicon | 0.859 | 0.879 |
+
+## Key findings
+
+- **Each cue type scores highest in the class it should:** hate cues in hate speech and misinformation cues in misinformation. Debunk and counter-speech cues are highest in normal tweets, which matches the label definitions (fact-checks and counter-speech are labelled normal).
+- **The lexicon helps less for misinformation** (mean score 0.51) than for hate speech (1.72).
+- **BoW scored highest at a fixed alpha of 0.1, and the lexicon added no clear gain.** Differences of 0.01 to 0.02 are about the size of the fold-to-fold spread (0.01 to 0.02).
+- **This ranking is not final.** Naive Bayes on TF-IDF usually needs a much smaller alpha, so the tuned comparisons in the Role 4 and Role 5 sections give firmer numbers.
+- **The `quotemark` token improves all three feature sets by about 3 points,** which supports keeping quoting as a signal.
+- Scores are cross-validated on the training set, not on the hidden test set.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `role3_features.py` | Builds the three feature sets, runs the leakage check and prints the comparison |
+| `Report_task_3.pdf` | Task 3 report with the decisions and results above |
+| `lexicons/election_lexicon.csv` | Cue terms with `term`, `category` and `weight` columns |
+
+Functions in `role3_features.py`:
+
+| Function or class | Purpose |
+|---|---|
+| `lexicon_features(texts)` | Returns an array of shape `(n_texts, 4)` with the weighted cue scores per category |
+| `LexiconTransformer` | Wraps `lexicon_features` so it can be one branch of a `FeatureUnion` |
+| `make_vectorizer(kind)` | Returns the unfitted vectoriser for `"bow"`, `"tfidf"` or `"tfidf_lex"` |
+| `build_features(train_text, test_text, kind)` | Fits on training text, then returns `(X_train, X_test, vectorizer)` |
+| `compare_feature_sets(train)` | Runs the 5-fold cross-validated comparison of the three feature sets |
+
+## Run
+
+From the project root (the script must sit next to the `lexicons` folder):
+
+```powershell
+py -m pip install pandas numpy scipy scikit-learn
+py role3_features.py
+```
+
+It prints the feature matrix shapes, the leakage check, the mean lexicon score per label and the cross-validated macro-F1 for each feature set.
+
+To use the features in another script:
+
+```python
+from role3_features import build_features
+
+X_train, X_test, vectorizer = build_features(train["text"], test["text"], kind="tfidf")
+```
+
+## Limitations
+
+- The lexicon has only 43 terms, so it misses cues it does not list. Only three terms are Swahili (`wezi`, `ondoka`, `waondoke`), and misspelt variants will not match.
+- Counting a cue ignores context: a hate term quoted inside a fact-check still scores as a hate cue, even though that tweet is labelled normal.
+- Bigrams only capture adjacent words, not longer patterns. Character n-grams could reduce the effect of typos.
+- The comparison uses one untuned alpha and a small dataset, so the scores are estimates, not a guarantee of test performance.
 The Role 6 script reads the cleaned data and writes or refreshes `predictions.csv`, `misclassified_tweets.csv`, `role6_summary.json`, and the four plots in `images/`. Open `notebooks/task_6_error_analysis.ipynb` and run its cells to execute the pipeline and display those plots inline.
 
 
