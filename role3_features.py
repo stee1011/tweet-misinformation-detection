@@ -19,7 +19,8 @@ from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import FeatureUnion, Pipeline
 
-from starter_pipeline_ROLE2 import clean_text, load_data  # Role 2's cleaning, reused as-is
+from starter_pipeline import load_data
+from role2_clean_text import clean_text  
 
 SEED = 42
 LEX = Path(__file__).parent / "lexicons" / "election_lexicon.csv"
